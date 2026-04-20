@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Shops — anyone can read, only admin can write
+    match /shops/{shopId} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.admin == true;
+
+      // Shop analytics — only the shop owner can read
+      match /analytics/{day} {
+        allow read: if request.auth != null && request.auth.token.shopId == shopId;
+        allow write: if false; // Only Cloud Functions write analytics
+      }
+    }
+
+    // Orders — users can create, read their own; shops can read/update theirs
+    match /orders/{orderId} {
+      allow create: if request.auth != null;
+      allow read: if request.auth != null && (
+        resource.data.userId == request.auth.uid ||
+        request.auth.token.shopId == resource.data.shopId ||
+        request.auth.token.admin == true
+      );
+      allow update: if request.auth != null && (
+        request.auth.token.shopId == resource.data.shopId ||
+        request.auth.token.admin == true
+      );
+      allow delete: if request.auth.token.admin == true;
+    }
+
+    // Users — can only read/write their own profile
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
